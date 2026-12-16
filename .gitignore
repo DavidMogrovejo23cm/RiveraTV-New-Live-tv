@@ -1,0 +1,9 @@
+# Archivos generados y temporales
+node_modules/
+.vercel/
+.env
+.env.*
+*.log
+*.mp4
+__pycache__/
+.DS_Store

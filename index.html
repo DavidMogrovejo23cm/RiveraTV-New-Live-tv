@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=1280, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Dev TV — YouTube TV</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Barra lateral fija izquierda (YouTube TV Rojo + Negro) -->
+    <div class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">&#9654;</div>
+        <div class="brand-copy">
+          <div class="brand-title">Dev<span>TV</span></div>
+          <div class="brand-sub">Sin anuncios</div>
+        </div>
+      </div>
+
+      <div class="side-menu">
+        <div class="side-btn focusable active-tab" data-section="nav" data-action="tab-home" tabindex="0">
+          <span class="side-ico">&#8962;</span>
+          <span class="side-lbl">Inicio</span>
+        </div>
+        <div class="side-btn focusable" data-section="nav" data-action="tab-search" tabindex="0">
+          <span class="side-ico">&#9906;</span>
+          <span class="side-lbl">Buscar</span>
+        </div>
+        <div class="side-btn focusable" data-section="nav" data-action="tab-favs" tabindex="0">
+          <span class="side-ico">&#9733;</span>
+          <span class="side-lbl">Favoritos</span>
+        </div>
+        <div class="side-btn focusable" data-section="nav" data-action="tab-history" tabindex="0">
+          <span class="side-ico">&#8634;</span>
+          <span class="side-lbl">Historial</span>
+        </div>
+        <div class="side-btn focusable" data-section="nav" data-action="tab-settings" tabindex="0">
+          <span class="side-ico">&#9881;</span>
+          <span class="side-lbl">Ajustes</span>
+        </div>
+      </div>
+
+      <div class="side-footer">
+        <div class="side-chip" id="pill-quality">HD · 720p</div>
+        <div class="side-chip chip-red" id="pill-sb">SponsorBlock ON</div>
+        <div class="side-remote-box">
+          <div class="side-remote-lbl">Celular:</div>
+          <div class="side-remote-url" id="footer-remote-url">/remote.html</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Area principal derecha -->
+    <div class="main-pane">
+      <!-- Vista: Inicio -->
+      <div id="view-home" class="view active">
+        <div class="top-header">
+          <div class="cat-row">
+            <div class="cat-chip focusable active-chip" data-section="cats" data-cat="inicio" tabindex="0">Para ti</div>
+            <div class="cat-chip focusable" data-section="cats" data-cat="musica" tabindex="0">Musica</div>
+            <div class="cat-chip focusable" data-section="cats" data-cat="gaming" tabindex="0">Gaming</div>
+            <div class="cat-chip focusable" data-section="cats" data-cat="ciencia" tabindex="0">Ciencia</div>
+            <div class="cat-chip focusable" data-section="cats" data-cat="deportes" tabindex="0">Deportes</div>
+          </div>
+          <div class="top-status" id="home-status">Cargando...</div>
+        </div>
+        <div id="home-grid" class="cards-grid"></div>
+      </div>
+
+      <!-- Vista: Buscar -->
+      <div id="view-search" class="view">
+        <div class="section-head">
+          <div class="section-title">Buscar en YouTube</div>
+          <div class="section-sub" id="remote-tip">Escribe con el mando o desde tu celular</div>
+        </div>
+        <div class="search-bar-box">
+          <span class="search-ico">&#9906;</span>
+          <span id="search-input-text" class="search-value"></span>
+          <span class="search-cursor">|</span>
+        </div>
+        <div id="keyboard-grid" class="keyboard-grid"></div>
+        <div id="search-status" class="status-line">Escribe y presiona BUSCAR</div>
+        <div id="search-grid" class="cards-grid compact-grid"></div>
+      </div>
+
+      <!-- Vista: Favoritos -->
+      <div id="view-favs" class="view">
+        <div class="section-head">
+          <div class="section-title">Favoritos</div>
+          <div class="section-sub" id="favs-status">Tus videos guardados</div>
+        </div>
+        <div id="favs-grid" class="cards-grid tall-grid"></div>
+      </div>
+
+      <!-- Vista: Historial -->
+      <div id="view-history" class="view">
+        <div class="section-head">
+          <div class="section-title">Historial</div>
+          <div class="section-sub" id="history-status">Vistos recientemente</div>
+        </div>
+        <div id="history-grid" class="cards-grid tall-grid"></div>
+      </div>
+
+      <!-- Vista: Ajustes -->
+      <div id="view-settings" class="view">
+        <div class="section-head">
+          <div class="section-title">Ajustes</div>
+          <div class="section-sub" id="pill-key">Control remoto listo</div>
+        </div>
+        <div class="settings-list">
+          <div class="setting-row focusable" data-section="settings" data-action="cycle-quality" tabindex="0">
+            <span class="setting-name">Calidad preferida</span>
+            <span id="set-val-quality" class="setting-val">720p</span>
+          </div>
+          <div class="setting-row focusable" data-section="settings" data-action="toggle-sb" tabindex="0">
+            <span class="setting-name">SponsorBlock (saltar patrocinios e intros)</span>
+            <span id="set-val-sb" class="setting-val">Activado</span>
+          </div>
+          <div class="setting-row focusable" data-section="settings" data-action="cycle-mode" tabindex="0">
+            <span class="setting-name">Motor de reproduccion</span>
+            <span id="set-val-mode" class="setting-val">MSE Inteligente</span>
+          </div>
+          <div class="setting-row focusable" data-section="settings" data-action="play-test-mp4" tabindex="0">
+            <span class="setting-name">Probar video local (/test.mp4)</span>
+            <span class="setting-val">Abrir</span>
+          </div>
+          <div class="setting-row focusable" data-section="settings" data-action="clear-history" tabindex="0">
+            <span class="setting-name">Limpiar historial</span>
+            <span class="setting-val">Borrar</span>
+          </div>
+        </div>
+        <div id="diag-box" class="diag-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reproductor a pantalla completa estilo YouTube TV -->
+  <div id="player-overlay" class="player-overlay">
+    <video id="video-el" class="video-el" preload="auto" playsinline></video>
+    <audio id="audio-el" preload="auto"></audio>
+
+    <!-- Aviso breve central (Play/Pausa) y aviso SponsorBlock -->
+    <div id="center-badge" class="center-badge">&#9654;</div>
+    <div id="sb-toast" class="sb-toast">SponsorBlock: segmento saltado</div>
+
+    <!-- HUD auto-ocultable con display:none real -->
+    <div id="player-hud" class="player-hud">
+      <div class="hud-top">
+        <div id="hud-title" class="hud-title">Cargando...</div>
+        <div class="hud-subrow">
+          <span id="hud-channel" class="hud-channel"></span>
+          <span id="hud-state" class="hud-state">Conectando...</span>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <!-- Fila 1 del reproductor: Barra de avance interactiva (Scrubber) -->
+        <div id="scrubber-row" class="scrubber-row focusable" data-section="player-bar" tabindex="0">
+          <div id="seek-tooltip" class="seek-tooltip">00:00</div>
+          <div id="progress-track" class="progress-track">
+            <div id="progress-buf" class="progress-buf"></div>
+            <div id="progress-fill" class="progress-fill"></div>
+            <div id="progress-sb-marks" class="progress-sb-marks"></div>
+            <div id="progress-thumb" class="progress-thumb"></div>
+          </div>
+        </div>
+
+        <div class="hud-meta">
+          <span id="hud-time">00:00 / 00:00</span>
+          <span id="hud-hint" class="hud-hint">Izq/Der: mover barra · OK: saltar · Abajo: controles</span>
+          <span id="hud-info" class="hud-info">720p</span>
+        </div>
+
+        <!-- Fila 2 del reproductor: Botones rapidos -->
+        <div class="hud-controls">
+          <div class="hud-btn hud-btn-play focusable" data-section="player-btns" data-action="toggle-play" tabindex="0" id="btn-hud-play">Pausar</div>
+          <div class="hud-btn focusable" data-section="player-btns" data-action="toggle-fav" tabindex="0" id="btn-hud-fav">Favorito</div>
+          <div class="hud-btn focusable" data-section="player-btns" data-action="switch-quality" tabindex="0" id="btn-hud-qual">720p</div>
+          <div class="hud-btn focusable" data-section="player-btns" data-action="toggle-sb-live" tabindex="0" id="btn-hud-sb">SB: ON</div>
+          <div class="hud-btn focusable" data-section="player-btns" data-action="close-player" tabindex="0">Salir</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "riviera-dev-tv",
+  "version": "1.0.0",
+  "description": "Cliente YouTube estilo SmartTube optimizado para Smart TV Riviera (VIDAA Lite U2 / Chromium 53), compatible con Vercel y servidor local Node.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
