@@ -79,6 +79,7 @@
           <span id="search-input-text" class="search-value"></span>
           <span class="search-cursor">|</span>
         </div>
+        <div id="suggest-row" class="suggest-row"></div>
         <div id="keyboard-grid" class="keyboard-grid"></div>
         <div id="search-status" class="status-line">Escribe y presiona BUSCAR</div>
         <div id="search-grid" class="cards-grid compact-grid"></div>
@@ -168,7 +169,7 @@
 
         <div class="hud-meta">
           <span id="hud-time">00:00 / 00:00</span>
-          <span id="hud-hint" class="hud-hint">Izq/Der: mover barra · OK: saltar · Abajo: controles</span>
+          <span id="hud-hint" class="hud-hint">Izq/Der: mover barra · OK: saltar · Abajo: controles y recomendados</span>
           <span id="hud-info" class="hud-info">720p</span>
         </div>
 
@@ -179,6 +180,15 @@
           <div class="hud-btn focusable" data-section="player-btns" data-action="switch-quality" tabindex="0" id="btn-hud-qual">720p</div>
           <div class="hud-btn focusable" data-section="player-btns" data-action="toggle-sb-live" tabindex="0" id="btn-hud-sb">SB: ON</div>
           <div class="hud-btn focusable" data-section="player-btns" data-action="close-player" tabindex="0">Salir</div>
+        </div>
+
+        <!-- Fila 3 del reproductor: Videos recomendados (estilo YouTube TV) -->
+        <div id="related-drawer" class="related-drawer">
+          <div class="related-head">
+            <span class="related-title">Videos recomendados</span>
+            <span id="related-hint" class="related-hint">Pulsa Abajo para explorar · OK para reproducir</span>
+          </div>
+          <div id="related-row" class="related-row"></div>
         </div>
       </div>
     </div>

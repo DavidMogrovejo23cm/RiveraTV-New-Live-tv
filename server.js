@@ -14,6 +14,8 @@ const { spawn, spawnSync } = require('child_process');
 
 const lib = require('./api/_lib');
 const apiSearch = require('./api/search');
+const apiSuggest = require('./api/suggest');
+const apiRelated = require('./api/related');
 const apiStream = require('./api/stream');
 const apiProxy = require('./api/proxy');
 const apiSponsorBlock = require('./api/sponsorblock');
@@ -148,6 +150,8 @@ const server = http.createServer(async function (req, res) {
 
   try {
     if (pathname === '/api/search') return await apiSearch(req, res);
+    if (pathname === '/api/suggest') return await apiSuggest(req, res);
+    if (pathname === '/api/related') return await apiRelated(req, res);
     if (pathname === '/api/stream') return await apiStream(req, res);
     if (pathname === '/api/proxy') return await apiProxy(req, res);
     if (pathname === '/api/sponsorblock') return await apiSponsorBlock(req, res);

@@ -39,6 +39,8 @@ proyecto dev tv/
 └── api/
     ├── _lib.js            # Búsqueda YouTube, resolución Innertube (IOS/ANDROID) y SponsorBlock
     ├── search.js          # GET /api/search?q=...&cat=...
+    ├── suggest.js         # GET /api/suggest?q=... (autocompletado en vivo)
+    ├── related.js         # GET /api/related?v=VIDEO_ID (videos recomendados)
     ├── stream.js          # GET /api/stream?v=VIDEO_ID&q=720
     ├── proxy.js           # GET /api/proxy?v=...&kind=video|audio&start=...&end=... (HTTP 206)
     ├── sponsorblock.js    # GET /api/sponsorblock?v=VIDEO_ID
@@ -132,7 +134,8 @@ Tu televisor permite registrar apps web a pantalla completa sin root ni modifica
 - **OK** (con HUD oculto): pausa / reanuda directamente.
 - **Izquierda / Derecha**: abre la barra roja de avance y desplaza el cursor con aceleración progresiva (`10 s → 30 s → 1 min → 2 min`). Pulsa **OK** para saltar al punto elegido.
 - **Arriba** (con HUD visible en la barra): oculta el HUD al instante.
-- **Abajo** (con HUD visible): baja a los botones rápidos (**Pausar**, **Favorito**, **Calidad 720p/480p/360p**, **SponsorBlock ON/OFF**, **Salir**).
+- **Abajo** (con HUD visible): baja a los botones rápidos (**Pausar**, **Favorito**, **Calidad 720p/480p/360p**, **SponsorBlock ON/OFF**, **Salir**) y si vuelves a pulsar **Abajo** despliega la fila de **Videos recomendados** (Izq/Der para elegir, **OK** para reproducir al instante).
+- **En el buscador:** mientras escribes en el teclado virtual aparecen **palabras sugeridas de autocompletado** arriba del teclado; pulsa **Arriba** desde la primera fila del teclado para elegir una sugerencia con **OK**.
 - **Volver**: cancela el desplazamiento de la barra, o sale del vídeo.
 
 ### Desde tu celular (`/remote.html`)

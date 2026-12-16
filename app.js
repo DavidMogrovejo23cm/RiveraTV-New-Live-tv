@@ -36,8 +36,10 @@
     gridIndex: 0,
     kbIndex: 0,
     settingsIndex: 0,
-    playerRow: 'bar',    /* 'bar' | 'btns' */
+    suggestIndex: 0,
+    playerRow: 'bar',    /* 'bar' | 'btns' | 'related' */
     playerBtnIndex: 0,
+    relatedIndex: 0,
     hudVisible: true,
     scrubbing: false,
     scrubTime: 0,
@@ -45,8 +47,11 @@
     scrubLastTs: 0,
     scrubDir: 0,
     searchText: '',
+    suggestItems: [],
+    suggestTimer: null,
     homeItems: [],
     searchItems: [],
+    relatedItems: [],
     favItems: loadJson(STORAGE_FAVS, []),
     histItems: loadJson(STORAGE_HIST, []),
     playerOpen: false,
@@ -69,6 +74,7 @@
   var elHomeStatus = document.getElementById('home-status');
   var elHomeGrid = document.getElementById('home-grid');
   var elSearchText = document.getElementById('search-input-text');
+  var elSuggestRow = document.getElementById('suggest-row');
   var elSearchStatus = document.getElementById('search-status');
   var elSearchGrid = document.getElementById('search-grid');
   var elKbGrid = document.getElementById('keyboard-grid');
@@ -99,6 +105,9 @@
   var elBtnHudFav = document.getElementById('btn-hud-fav');
   var elBtnHudQual = document.getElementById('btn-hud-qual');
   var elBtnHudSb = document.getElementById('btn-hud-sb');
+  var elRelatedDrawer = document.getElementById('related-drawer');
+  var elRelatedRow = document.getElementById('related-row');
+  var elRelatedHint = document.getElementById('related-hint');
 
   function loadJson(key, fallback) {
     try {
@@ -382,6 +391,101 @@
     });
   }
 
+  function renderSuggestions() {
+    if (!state.suggestItems || state.suggestItems.length === 0) {
+      elSuggestRow.innerHTML = '';
+      return;
+    }
+    var html = '', i;
+    for (i = 0; i < state.suggestItems.length; i++) {
+      html += '<div class="suggest-chip focusable" data-section="suggest" data-sidx="' + i + '" tabindex="0">'
+        + escHtml(state.suggestItems[i]) + '</div>';
+    }
+    elSuggestRow.innerHTML = html;
+
+    var chips = elSuggestRow.querySelectorAll('[data-section="suggest"]');
+    for (i = 0; i < chips.length; i++) {
+      (function (idx) {
+        chips[idx].onclick = function () {
+          state.section = 'suggest';
+          state.suggestIndex = idx;
+          runSearch(state.suggestItems[idx]);
+        };
+      })(i);
+    }
+  }
+
+  function fetchSuggestionsNow(q) {
+    apiGet('/api/suggest?q=' + encodeURIComponent(q || ''), function (err, data) {
+      if (err || !data || !data.ok) return;
+      state.suggestItems = data.suggestions || [];
+      if (state.suggestIndex >= state.suggestItems.length) state.suggestIndex = 0;
+      renderSuggestions();
+      if (state.section === 'suggest') updateFocus();
+    });
+  }
+
+  function scheduleSuggestions(q) {
+    if (state.suggestTimer) clearTimeout(state.suggestTimer);
+    state.suggestTimer = setTimeout(function () {
+      fetchSuggestionsNow(q);
+    }, 200);
+  }
+
+  function renderRelatedRow() {
+    if (!state.relatedItems || state.relatedItems.length === 0) {
+      elRelatedRow.innerHTML = '';
+      elRelatedHint.innerHTML = 'Sin recomendaciones disponibles';
+      return;
+    }
+    elRelatedHint.innerHTML = state.playerRow === 'related'
+      ? 'Izq/Der: elegir · OK: reproducir · Arriba: volver'
+      : ('Pulsa Abajo para ver ' + state.relatedItems.length + ' videos recomendados');
+
+    var html = '', i, v;
+    for (i = 0; i < state.relatedItems.length; i++) {
+      v = state.relatedItems[i];
+      html += ''
+        + '<div class="rel-card focusable" data-section="player-related" data-ridx="' + i + '" tabindex="0">'
+        + '  <div class="rel-thumb">'
+        + '    <img src="' + escHtml(v.thumb) + '" alt="">'
+        + (v.duration ? ('<span class="card-dur">' + escHtml(v.duration) + '</span>') : '')
+        + '  </div>'
+        + '  <div class="rel-body">'
+        + '    <div class="rel-title">' + escHtml(v.title) + '</div>'
+        + '    <div class="rel-chan">' + escHtml(v.channel || 'YouTube') + '</div>'
+        + '  </div>'
+        + '</div>';
+    }
+    elRelatedRow.innerHTML = html;
+
+    var cards = elRelatedRow.querySelectorAll('[data-section="player-related"]');
+    for (i = 0; i < cards.length; i++) {
+      (function (idx) {
+        cards[idx].onclick = function () {
+          openYouTubeVideo(state.relatedItems[idx]);
+        };
+      })(i);
+    }
+  }
+
+  function loadRelatedVideos(videoId) {
+    state.relatedItems = [];
+    state.relatedIndex = 0;
+    elRelatedRow.innerHTML = '';
+    elRelatedHint.innerHTML = 'Cargando videos recomendados...';
+    apiGet('/api/related?v=' + encodeURIComponent(videoId) + '&limit=10', function (err, data) {
+      if (!state.playerOpen || !state.currentVideo || state.currentVideo.id !== videoId) return;
+      if (err || !data || !data.ok) {
+        elRelatedHint.innerHTML = 'Sin recomendaciones';
+        return;
+      }
+      state.relatedItems = data.items || [];
+      renderRelatedRow();
+      if (state.playerRow === 'related') updateFocus();
+    });
+  }
+
   function pressVirtualKey(val) {
     if (val === 'DEL') state.searchText = state.searchText.slice(0, -1);
     else if (val === 'CLR') state.searchText = '';
@@ -389,6 +493,7 @@
     else if (val === 'BUSCAR') { runSearch(state.searchText); return; }
     else state.searchText += val.toLowerCase();
     elSearchText.innerHTML = escHtml(state.searchText);
+    scheduleSuggestions(state.searchText);
   }
 
   function setTab(tabName) {
@@ -412,6 +517,8 @@
       renderVideoGrid(elFavsGrid, state.favItems, 'Aun no tienes favoritos. Abre un video y pulsa Favorito.');
     } else if (tabName === 'history') {
       renderVideoGrid(elHistGrid, state.histItems, 'Aun no has reproducido videos.');
+    } else if (tabName === 'search') {
+      if (state.suggestItems.length === 0) fetchSuggestionsNow(state.searchText);
     } else if (tabName === 'settings') {
       renderSettings();
     }
@@ -428,17 +535,38 @@
   function updateFocus() {
     clearFocus();
     if (state.playerOpen) {
+      if (state.playerRow === 'related' && state.relatedItems.length > 0) {
+        elRelatedDrawer.className = 'related-drawer expanded';
+        elRelatedHint.innerHTML = 'Izq/Der: elegir · OK: reproducir · Arriba: volver';
+      } else {
+        elRelatedDrawer.className = 'related-drawer';
+        if (state.relatedItems.length > 0) {
+          elRelatedHint.innerHTML = 'Pulsa Abajo para ver ' + state.relatedItems.length + ' videos recomendados';
+        }
+      }
       if (!state.hudVisible) return;
       if (state.playerRow === 'bar') {
         elScrubberRow.className = 'scrubber-row focusable focused';
         try { elScrubberRow.focus(); } catch (e) {}
-      } else {
+      } else if (state.playerRow === 'btns') {
         var pBtns = document.querySelectorAll('[data-section="player-btns"]');
         if (state.playerBtnIndex < 0) state.playerBtnIndex = 0;
         if (state.playerBtnIndex >= pBtns.length) state.playerBtnIndex = pBtns.length - 1;
         if (pBtns[state.playerBtnIndex]) {
           pBtns[state.playerBtnIndex].className += ' focused';
           try { pBtns[state.playerBtnIndex].focus(); } catch (e2) {}
+        }
+      } else if (state.playerRow === 'related') {
+        var rCards = elRelatedRow.querySelectorAll('[data-section="player-related"]');
+        if (rCards.length > 0) {
+          if (state.relatedIndex < 0) state.relatedIndex = 0;
+          if (state.relatedIndex >= rCards.length) state.relatedIndex = rCards.length - 1;
+          var rEl = rCards[state.relatedIndex];
+          rEl.className += ' focused';
+          try {
+            rEl.focus();
+            elRelatedRow.scrollLeft = Math.max(0, rEl.offsetLeft - 60);
+          } catch (eR) {}
         }
       }
       return;
@@ -449,6 +577,8 @@
       nodes = document.querySelectorAll('[data-section="nav"]'); idxKey = 'navIndex';
     } else if (state.section === 'cats') {
       nodes = document.querySelectorAll('[data-section="cats"]'); idxKey = 'catIndex';
+    } else if (state.section === 'suggest') {
+      nodes = elSuggestRow.querySelectorAll('[data-section="suggest"]'); idxKey = 'suggestIndex';
     } else if (state.section === 'kb') {
       nodes = elKbGrid.querySelectorAll('[data-section="kb"]'); idxKey = 'kbIndex';
     } else if (state.section === 'settings') {
@@ -492,9 +622,9 @@
     elHud.className = 'player-hud';
     if (state.hudTimer) { clearTimeout(state.hudTimer); state.hudTimer = null; }
     updateFocus();
-    if (!keepOpen && !elVideo.paused && !state.scrubbing) {
+    if (!keepOpen && !elVideo.paused && !state.scrubbing && state.playerRow !== 'related') {
       state.hudTimer = setTimeout(function () {
-        if (state.playerOpen && !elVideo.paused && !state.scrubbing) {
+        if (state.playerOpen && !elVideo.paused && !state.scrubbing && state.playerRow !== 'related') {
           hideHudNow();
         }
       }, HUD_AUTO_HIDE_MS);
@@ -1083,6 +1213,7 @@
     }
 
     addHistory(video);
+    loadRelatedVideos(video.id);
 
     apiGet('/api/stream?v=' + encodeURIComponent(video.id) + '&q=' + encodeURIComponent(prefs.quality), function (err, data) {
       if (!state.playerOpen || !state.currentVideo || state.currentVideo.id !== video.id) return;
@@ -1162,6 +1293,12 @@
         }
         return;
       }
+      if (state.playerRow === 'related') {
+        if (state.relatedItems[state.relatedIndex]) {
+          openYouTubeVideo(state.relatedItems[state.relatedIndex]);
+        }
+        return;
+      }
       var pBtns = document.querySelectorAll('[data-section="player-btns"]');
       var pAct = pBtns[state.playerBtnIndex].getAttribute('data-action');
       if (pAct === 'toggle-play') togglePlay();
@@ -1188,6 +1325,12 @@
     if (state.section === 'cats') {
       var chips = document.querySelectorAll('[data-section="cats"]');
       loadCategory(chips[state.catIndex].getAttribute('data-cat'));
+      return;
+    }
+    if (state.section === 'suggest') {
+      if (state.suggestItems[state.suggestIndex]) {
+        runSearch(state.suggestItems[state.suggestIndex]);
+      }
       return;
     }
     if (state.section === 'kb') {
@@ -1218,7 +1361,13 @@
       acc += KB_ROWS[r].length;
     }
     var targetRow = curRow + deltaRow;
-    if (targetRow < 0) return;
+    if (targetRow < 0) {
+      if (state.suggestItems.length > 0) {
+        state.section = 'suggest';
+        state.suggestIndex = 0;
+      }
+      return;
+    }
     if (targetRow >= KB_ROWS.length) {
       if (state.searchItems.length > 0) { state.section = 'grid'; state.gridIndex = 0; }
       return;
@@ -1256,6 +1405,9 @@
         if (state.scrubbing) {
           state.scrubbing = false;
           updateProgressVisual(elVideo.currentTime || 0);
+          showHudTemporary(false);
+        } else if (state.playerRow === 'related') {
+          state.playerRow = 'btns';
           showHudTemporary(false);
         } else {
           closePlayer();
@@ -1297,7 +1449,7 @@
           if (!elVideo.paused) hideHudNow();
           return;
         }
-      } else {
+      } else if (state.playerRow === 'btns') {
         if (isLeft) {
           e.preventDefault();
           state.playerBtnIndex = Math.max(0, state.playerBtnIndex - 1);
@@ -1313,6 +1465,34 @@
         if (isUp) {
           e.preventDefault();
           state.playerRow = 'bar';
+          showHudTemporary(false);
+          return;
+        }
+        if (isDown) {
+          e.preventDefault();
+          if (state.relatedItems.length > 0) {
+            state.playerRow = 'related';
+            showHudTemporary(true);
+          }
+          return;
+        }
+        if (isOk) { e.preventDefault(); handleAction(); return; }
+      } else if (state.playerRow === 'related') {
+        if (isLeft) {
+          e.preventDefault();
+          state.relatedIndex = Math.max(0, state.relatedIndex - 1);
+          updateFocus();
+          return;
+        }
+        if (isRight) {
+          e.preventDefault();
+          state.relatedIndex = Math.min(state.relatedItems.length - 1, state.relatedIndex + 1);
+          updateFocus();
+          return;
+        }
+        if (isUp) {
+          e.preventDefault();
+          state.playerRow = 'btns';
           showHudTemporary(false);
           return;
         }
@@ -1346,6 +1526,22 @@
       else if (isRight && state.catIndex < 4) state.catIndex++;
       else if (isDown && state.homeItems.length > 0) { state.section = 'grid'; state.gridIndex = 0; }
       else if (isOk) { handleAction(); return; }
+      updateFocus();
+      return;
+    }
+
+    if (state.section === 'suggest') {
+      if (isLeft) {
+        if (state.suggestIndex > 0) state.suggestIndex--;
+        else state.section = 'nav';
+      } else if (isRight && state.suggestIndex < state.suggestItems.length - 1) {
+        state.suggestIndex++;
+      } else if (isDown) {
+        state.section = 'kb';
+      } else if (isOk) {
+        handleAction();
+        return;
+      }
       updateFocus();
       return;
     }
@@ -1415,8 +1611,14 @@
   });
 
   elVideo.addEventListener('ended', function () {
-    elHudState.innerHTML = 'Video finalizado — pulsa Volver para salir';
+    elHudState.innerHTML = state.relatedItems.length > 0
+      ? 'Video finalizado — elige un recomendado abajo'
+      : 'Video finalizado — pulsa Volver para salir';
     if (state.useDualAudio) { try { elAudio.pause(); } catch (e) {} }
+    if (state.relatedItems.length > 0) {
+      state.playerRow = 'related';
+      state.relatedIndex = 0;
+    }
     showHudTemporary(true);
   });
 

@@ -275,7 +275,7 @@ html, body {
 }
 
 .cards-grid.compact-grid {
-  height: 306px;
+  height: 264px;
 }
 
 .video-card {
@@ -392,6 +392,37 @@ html, body {
 .search-cursor {
   color: #ff0000;
   font-weight: bold;
+}
+
+/* Sugerencias de autocompletado en Buscar */
+.suggest-row {
+  width: 100%;
+  height: 40px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 0;
+}
+
+.suggest-chip {
+  display: inline-block;
+  vertical-align: middle;
+  padding: 6px 14px;
+  margin-right: 8px;
+  border-radius: 18px;
+  background-color: #1c1c1c;
+  border: 2px solid #2e2e2e;
+  color: #dddddd;
+  font-size: 14px;
+  font-weight: bold;
+  outline: none;
+  cursor: pointer;
+}
+
+.suggest-chip.focused {
+  background-color: #ffffff;
+  border-color: #ff0000;
+  color: #0a0a0a;
 }
 
 .keyboard-grid {
@@ -786,4 +817,105 @@ html, body {
   color: #0a0a0a;
   -webkit-transform: scale(1.06);
   transform: scale(1.06);
+}
+
+/* Fila de videos recomendados dentro del reproductor */
+.related-drawer {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.related-head {
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.related-title {
+  float: left;
+  font-size: 15px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.related-hint {
+  float: right;
+  font-size: 12px;
+  color: #aaaaaa;
+}
+
+.related-row {
+  display: none;
+  width: 100%;
+  height: 196px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  font-size: 0;
+  padding: 6px 4px;
+}
+
+.related-drawer.expanded .related-row {
+  display: block;
+}
+
+.rel-card {
+  display: inline-block;
+  vertical-align: top;
+  width: 224px;
+  height: 182px;
+  margin-right: 14px;
+  background-color: #161616;
+  border: 3px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  overflow: hidden;
+  white-space: normal;
+  font-size: 13px;
+  outline: none;
+  cursor: pointer;
+}
+
+.rel-card.focused {
+  background-color: #242424;
+  border-color: #ffffff;
+  -webkit-transform: scale(1.05);
+  transform: scale(1.05);
+  -webkit-box-shadow: 0 6px 20px rgba(0, 0, 0, 0.9), 0 0 14px rgba(255, 0, 0, 0.55);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.9), 0 0 14px rgba(255, 0, 0, 0.55);
+}
+
+.rel-thumb {
+  width: 100%;
+  height: 122px;
+  background-color: #000000;
+  position: relative;
+  overflow: hidden;
+}
+
+.rel-thumb img {
+  width: 100%;
+  height: 122px;
+  display: block;
+}
+
+.rel-body {
+  padding: 6px 8px;
+}
+
+.rel-title {
+  font-size: 13px;
+  font-weight: bold;
+  color: #ffffff;
+  line-height: 1.2;
+  height: 31px;
+  overflow: hidden;
+}
+
+.rel-chan {
+  font-size: 11px;
+  color: #aaaaaa;
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
