@@ -11,6 +11,7 @@ Sin dependencias externas (`0` paquetes `npm`): corre igual en **Vercel** y en *
 ### 1. En local (CachyOS / Linux con Fish)
 ```fish
 cd "/home/dagumo/proyecto dev tv"
+npm install
 node server.js
 ```
 - Televisor: `http://192.168.18.95:8000`

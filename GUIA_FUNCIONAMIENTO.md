@@ -38,6 +38,8 @@ proyecto dev tv/
 ├── package.json           # Metadatos (0 dependencias npm)
 └── api/
     ├── _lib.js            # Búsqueda YouTube, resolución Innertube (IOS/ANDROID) y SponsorBlock
+    ├── _pot.js            # Sesión YouTube + WebPO Token (BotGuard) para reproducción completa sin corte a 1 min
+    ├── hls.js             # Proxy seguro HLS (.m3u8 / .ts) en 720p/480p/360p H.264 + AAC
     ├── search.js          # GET /api/search?q=...&cat=...
     ├── suggest.js         # GET /api/suggest?q=... (autocompletado en vivo)
     ├── related.js         # GET /api/related?v=VIDEO_ID (videos recomendados)
@@ -82,9 +84,10 @@ sudo ufw allow in on wlan0 from 192.168.18.250 to 192.168.18.95 port 8000 proto 
 ```
 *(Si también quieres abrir `/remote.html` desde tu celular en la misma Wi-Fi, permite tu subred local: `sudo ufw allow in on wlan0 from 192.168.18.0/24 to any port 8000 proto tcp`).*
 
-#### 3. Arrancar el servidor (Fish)
+#### 3. Instalar dependencias y arrancar el servidor (Fish)
 ```fish
 cd "/home/dagumo/proyecto dev tv"
+npm install
 node server.js
 ```
 Verás en consola:
@@ -146,4 +149,4 @@ Abre `http://192.168.18.95:8000/remote.html` (o `https://tu-proyecto.vercel.app/
 ## 6. Seguridad y notas importantes
 - **100 % reversible:** no modifica archivos del firmware ni requiere root. Para quitar la app del TV, bórrala desde `hisense://debug`.
 - **No expongas el puerto `9223` ni `9224` del televisor a Internet:** son puertos DevTools internos del TV y deben quedar solo en tu red doméstica.
-- **Límite conocido de YouTube (2026):** sin un generador de PoToken o `yt-dlp`, YouTube puede devolver `HTTP 403` pasado ~60–90 s o al saltar a minutos lejanos en algunos vídeos. Para vídeos largos sin cortes se puede integrar `yt-dlp` en local o un proveedor de PoToken en futuras versiones.
+- **Reproducción completa sin corte al minuto 1:** El proyecto genera automáticamente un **WebPO Token (BotGuard)** mediante `bgutils-js` + `youtubei.js` (cacheado 90 min) y reproduce en **HLS HD (`720p/480p/360p` vía `hls.js` v0.14.17 compatible con Chromium 53)** con respaldo automático a **MP4 directo (`360p` HTTP 206)**, permitiendo ver vídeos largos completos y saltar a cualquier minuto con la barra de avance.

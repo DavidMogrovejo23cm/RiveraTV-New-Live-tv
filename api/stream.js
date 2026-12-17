@@ -1,6 +1,7 @@
 'use strict';
 
 const lib = require('./_lib');
+const pot = require('./_pot');
 
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') {
@@ -11,6 +12,7 @@ module.exports = async function handler(req, res) {
   const q = lib.getQuery(req);
   const videoId = (q.v || '').trim();
   const quality = (q.q || '720').trim();
+  const preferMp4 = (q.mode === 'mp4');
 
   if (!lib.isValidVideoId(videoId)) {
     return lib.sendJson(res, 400, { ok: false, error: 'Parametro v (videoId de 11 caracteres) invalido' });
@@ -18,11 +20,13 @@ module.exports = async function handler(req, res) {
 
   try {
     const [info, segments] = await Promise.all([
-      lib.resolveVideoStreams(videoId, quality),
+      pot.resolveFullVideo(videoId, preferMp4),
       lib.fetchSponsorBlock(videoId)
     ]);
 
     const qs = '?v=' + encodeURIComponent(videoId) + '&q=' + encodeURIComponent(quality);
+    const hasHls = Boolean(info.hlsManifestUrl);
+    const mode = (preferMp4 || !hasHls) ? 'mp4' : 'hls';
 
     return lib.sendJson(res, 200, {
       ok: true,
@@ -30,38 +34,10 @@ module.exports = async function handler(req, res) {
       title: info.title,
       channel: info.channel,
       duration: info.duration,
-      client: info.client,
-      mode: info.mode,
-      qualities: info.qualities,
-      videoUrl: info.mode === 'muxed'
-        ? '/api/proxy' + qs + '&kind=muxed'
-        : '/api/proxy' + qs + '&kind=video',
-      audioUrl: info.mode !== 'muxed' && info.audio
-        ? '/api/proxy' + qs + '&kind=audio'
-        : null,
-      videoTrack: info.video
-        ? {
-            width: info.video.width,
-            height: info.video.height,
-            fps: info.video.fps,
-            itag: info.video.itag,
-            mimeType: info.video.mimeType,
-            size: info.video.contentLength,
-            initEnd: info.video.initEnd,
-            indexStart: info.video.indexStart,
-            indexEnd: info.video.indexEnd
-          }
-        : null,
-      audioTrack: info.audio
-        ? {
-            itag: info.audio.itag,
-            mimeType: info.audio.mimeType,
-            size: info.audio.contentLength,
-            initEnd: info.audio.initEnd,
-            indexStart: info.audio.indexStart,
-            indexEnd: info.audio.indexEnd
-          }
-        : null,
+      mode: mode,
+      quality: quality,
+      hlsUrl: hasHls ? ('/api/hls' + qs) : null,
+      mp4Url: '/api/proxy' + qs + '&kind=muxed',
       sponsorSegments: segments
     });
   } catch (e) {

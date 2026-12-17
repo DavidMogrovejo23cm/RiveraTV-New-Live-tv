@@ -8,5 +8,11 @@
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "bgutils-js": "^4.0.3",
+    "hls.js": "^0.14.17",
+    "jsdom": "^31.3.0",
+    "youtubei.js": "^18.3.0"
   }
 }

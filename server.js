@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
+try { require('dns').setDefaultResultOrder('ipv4first'); } catch (e) {}
+
 /**
  * Servidor local para Dev TV (CachyOS / LAN).
  * Reutiliza exactamente las mismas funciones de /api/* que Vercel Serverless,
@@ -17,6 +19,7 @@ const apiSearch = require('./api/search');
 const apiSuggest = require('./api/suggest');
 const apiRelated = require('./api/related');
 const apiStream = require('./api/stream');
+const apiHls = require('./api/hls');
 const apiProxy = require('./api/proxy');
 const apiSponsorBlock = require('./api/sponsorblock');
 const apiRemote = require('./api/remote');
@@ -153,6 +156,7 @@ const server = http.createServer(async function (req, res) {
     if (pathname === '/api/suggest') return await apiSuggest(req, res);
     if (pathname === '/api/related') return await apiRelated(req, res);
     if (pathname === '/api/stream') return await apiStream(req, res);
+    if (pathname === '/api/hls') return await apiHls(req, res);
     if (pathname === '/api/proxy') return await apiProxy(req, res);
     if (pathname === '/api/sponsorblock') return await apiSponsorBlock(req, res);
     if (pathname === '/api/remote') return await apiRemote(req, res);

@@ -12,7 +12,7 @@
   var HUD_AUTO_HIDE_MS = 2200;
   var STORAGE_FAVS = 'devtv_favs_v1';
   var STORAGE_HIST = 'devtv_hist_v1';
-  var STORAGE_PREFS = 'devtv_prefs_v2';
+  var STORAGE_PREFS = 'devtv_prefs_v3';
 
   var KB_ROWS = [
     ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'DEL'],
@@ -24,7 +24,7 @@
   var prefs = loadJson(STORAGE_PREFS, {
     quality: '720',
     sponsorBlock: true,
-    playMode: 'mse'
+    playMode: 'hls' /* 'hls' | 'mp4' */
   });
 
   var state = {
@@ -65,7 +65,7 @@
     badgeTimer: null,
     remoteSeq: 0,
     lastKey: 'ninguna',
-    mseSession: null
+    hlsInstance: null
   };
 
   var elPillQuality = document.getElementById('pill-quality');
@@ -333,13 +333,15 @@
 
     document.getElementById('set-val-quality').innerHTML = prefs.quality + 'p';
     document.getElementById('set-val-sb').innerHTML = prefs.sponsorBlock ? 'Activado' : 'Desactivado';
-    document.getElementById('set-val-mode').innerHTML = prefs.playMode === 'dual' ? 'Dual Video+Audio' : 'MSE Inteligente (Seek Total)';
+    document.getElementById('set-val-mode').innerHTML = prefs.playMode === 'mp4'
+      ? 'MP4 Directo (360p Estable)'
+      : 'HLS HD (720p/480p/360p)';
 
-    var mseOk = (typeof window.MediaSource !== 'undefined');
+    var hlsOk = (typeof window.Hls !== 'undefined' && window.Hls.isSupported());
     elDiagBox.innerHTML = ''
       + '<strong>Servidor:</strong> ' + escHtml(window.location.origin) + '<br>'
       + '<strong>Control celular:</strong> ' + escHtml(window.location.origin + '/remote.html') + '<br>'
-      + '<strong>MediaSource (MSE):</strong> ' + mseOk + ' | <strong>Resolucion:</strong> ' + window.innerWidth + 'x' + window.innerHeight + '<br>'
+      + '<strong>HLS.js / MSE:</strong> ' + hlsOk + ' | <strong>Resolucion:</strong> ' + window.innerWidth + 'x' + window.innerHeight + '<br>'
       + '<strong>Ultima tecla:</strong> ' + escHtml(state.lastKey);
   }
 
@@ -772,405 +774,90 @@
     elProgressMarks.innerHTML = html;
   }
 
-  /* ==================== MOTOR MSE CON SIDX (SEEK REAL A CUALQUIER MINUTO) ==================== */
-  function destroyMse() {
-    var s = state.mseSession;
-    if (!s) return;
-    s.aborted = true;
-    if (s.timer) clearInterval(s.timer);
-    if (s.vXhr) { try { s.vXhr.abort(); } catch (e) {} }
-    if (s.aXhr) { try { s.aXhr.abort(); } catch (e2) {} }
-    if (s.objectUrl) { try { URL.revokeObjectURL(s.objectUrl); } catch (e3) {} }
-    state.mseSession = null;
+  /* ==================== MOTOR HLS HD + FALLBACK MP4 COMPLETO ==================== */
+  function destroyHls() {
+    if (state.hlsInstance) {
+      try { state.hlsInstance.destroy(); } catch (e) {}
+      state.hlsInstance = null;
+    }
   }
 
   function stopMedia() {
-    destroyMse();
+    destroyHls();
     try { elVideo.pause(); elVideo.removeAttribute('src'); elVideo.load(); } catch (e) {}
     try { elAudio.pause(); elAudio.removeAttribute('src'); elAudio.load(); } catch (e2) {}
     state.useDualAudio = false;
   }
 
-  function isTimeBuffered(sb, t) {
-    if (!sb || !sb.buffered) return false;
-    var i;
-    for (i = 0; i < sb.buffered.length; i++) {
-      if (t >= sb.buffered.start(i) && t <= sb.buffered.end(i) - 0.5) return true;
-    }
-    return false;
-  }
-
-  function getBufferedAhead(sb, curTime) {
-    if (!sb || !sb.buffered || sb.buffered.length === 0) return 0;
-    var i, s, e;
-    for (i = 0; i < sb.buffered.length; i++) {
-      s = sb.buffered.start(i);
-      e = sb.buffered.end(i);
-      if (curTime >= s - 1 && curTime <= e + 1) {
-        return Math.max(0, e - curTime);
-      }
-    }
-    return 0;
-  }
-
-  function xhrArrayBuffer(url, onDone, onErr, storeXhr) {
-    var xhr = new XMLHttpRequest();
-    if (storeXhr) storeXhr(xhr);
-    xhr.open('GET', url, true);
-    xhr.responseType = 'arraybuffer';
-    xhr.timeout = 12000;
-    xhr.onload = function () {
-      if (xhr.status === 200 || xhr.status === 206) {
-        onDone(xhr.response);
-      } else {
-        onErr('HTTP ' + xhr.status);
-      }
-    };
-    xhr.onerror = function () { onErr('Error red'); };
-    xhr.ontimeout = function () { onErr('Timeout'); };
-    xhr.send();
-  }
-
-  function startMsePlayback(streamData) {
+  function startMp4Playback(mp4Url, label) {
     stopMedia();
-
-    var vTrack = streamData.videoTrack;
-    var aTrack = streamData.audioTrack;
-    if (!vTrack || !aTrack || typeof window.MediaSource === 'undefined') return false;
-    if (!MediaSource.isTypeSupported(vTrack.mimeType) || !MediaSource.isTypeSupported(aTrack.mimeType)) return false;
-
-    var ms = new MediaSource();
-    var objUrl = URL.createObjectURL(ms);
-    var session = {
-      aborted: false,
-      ms: ms,
-      objectUrl: objUrl,
-      streamData: streamData,
-      vSb: null,
-      aSb: null,
-      vSegs: null,
-      aSegs: null,
-      vSegIdx: 0,
-      aSegIdx: 0,
-      vInitDone: false,
-      aInitDone: false,
-      vBusy: false,
-      aBusy: false,
-      vDone: false,
-      aDone: false,
-      vXhr: null,
-      aXhr: null,
-      vPendingParts: null,
-      aPendingParts: null,
-      startedPlay: false,
-      seeking: false,
-      pendingSeekTime: null,
-      timer: null,
-      seekTo: null
-    };
-    state.mseSession = session;
-
     elVideo.muted = false;
-    elVideo.src = objUrl;
-    elHudInfo.innerHTML = vTrack.height + 'p · MSE';
-    elHudState.innerHTML = 'Cargando video (' + vTrack.height + 'p)...';
-
-    function maybeEnd() {
-      if (session.aborted) return;
-      if (session.vDone && session.aDone && ms.readyState === 'open' && !session.vSb.updating && !session.aSb.updating) {
-        try { ms.endOfStream(); } catch (e) {}
-      }
-    }
-
-    function maybeStartPlay() {
-      if (session.aborted || session.startedPlay) return;
-      if (session.vSegIdx > 0 && session.aSegIdx > 0) {
-        session.startedPlay = true;
-        var p = elVideo.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch(function () {
-            elHudState.innerHTML = 'Listo — pulsa OK para reproducir';
-          });
-        }
-      }
-    }
-
-    function trimBehind(sb) {
-      if (!sb || sb.updating || !sb.buffered || sb.buffered.length === 0) return false;
-      var cur = elVideo.currentTime || 0;
-      var firstStart = sb.buffered.start(0);
-      if (cur - firstStart > 45) {
-        try { sb.remove(firstStart, cur - 20); return true; } catch (e) {}
-      }
-      return false;
-    }
-
-    /* Descarga un rango arbitrario dividiendolo en <= 1.2 MB si hace falta (compatible Vercel) */
-    function fetchRangeChained(baseUrl, startByte, endByte, isVideo, cb) {
-      var MAX_PART = 1258291; /* ~1.2 MB */
-      var parts = [];
-      var cur = startByte;
-
-      function nextPart() {
-        if (session.aborted) return;
-        var partEnd = Math.min(endByte, cur + MAX_PART - 1);
-        xhrArrayBuffer(
-          baseUrl + '&start=' + cur + '&end=' + partEnd,
-          function (ab) {
-            if (session.aborted) return;
-            parts.push(new Uint8Array(ab));
-            cur += ab.byteLength;
-            if (cur <= endByte && ab.byteLength > 0) {
-              nextPart();
-            } else {
-              if (parts.length === 1) {
-                cb(null, parts[0]);
-              } else {
-                var totalLen = 0, i;
-                for (i = 0; i < parts.length; i++) totalLen += parts[i].byteLength;
-                var merged = new Uint8Array(totalLen);
-                var off = 0;
-                for (i = 0; i < parts.length; i++) {
-                  merged.set(parts[i], off);
-                  off += parts[i].byteLength;
-                }
-                cb(null, merged);
-              }
-            }
-          },
-          function (err) { cb(err); },
-          function (xhr) { if (isVideo) session.vXhr = xhr; else session.aXhr = xhr; }
-        );
-      }
-      nextPart();
-    }
-
-    function loadNextSegment(isVideo) {
-      if (session.aborted || session.seeking || ms.readyState !== 'open') return;
-      var sb = isVideo ? session.vSb : session.aSb;
-      var segs = isVideo ? session.vSegs : session.aSegs;
-      if (!sb || sb.updating || !segs) return;
-      if (isVideo ? (session.vBusy || session.vDone) : (session.aBusy || session.aDone)) return;
-      if (trimBehind(sb)) return;
-
-      var idx = isVideo ? session.vSegIdx : session.aSegIdx;
-      if (idx >= segs.length) {
-        if (isVideo) session.vDone = true; else session.aDone = true;
-        maybeEnd();
-        return;
-      }
-
-      var seg = segs[idx];
-      var baseUrl = isVideo ? streamData.videoUrl : streamData.audioUrl;
-      if (isVideo) session.vBusy = true; else session.aBusy = true;
-
-      fetchRangeChained(baseUrl, seg.startByte, seg.endByte, isVideo, function (err, bytes) {
-        if (session.aborted || session.seeking) {
-          if (isVideo) session.vBusy = false; else session.aBusy = false;
-          return;
-        }
-        if (err || !bytes || bytes.byteLength === 0) {
-          if (isVideo) session.vBusy = false; else session.aBusy = false;
-          return;
-        }
-        try {
-          sb.appendBuffer(bytes);
-          if (isVideo) {
-            session.vSegIdx = idx + 1;
-            if (session.vSegIdx >= segs.length) session.vDone = true;
-          } else {
-            session.aSegIdx = idx + 1;
-            if (session.aSegIdx >= segs.length) session.aDone = true;
-          }
-        } catch (e) {
-          if (isVideo) session.vBusy = false; else session.aBusy = false;
-          trimBehind(sb);
-        }
-      });
-    }
-
-    function pump() {
-      if (session.aborted || session.seeking || ms.readyState !== 'open') return;
-      if (!session.vInitDone || !session.aInitDone) return;
-      var cur = elVideo.currentTime || 0;
-      var vAhead = getBufferedAhead(session.vSb, cur);
-      var aAhead = getBufferedAhead(session.aSb, cur);
-      if (!session.vDone && !session.vBusy && vAhead < 22) loadNextSegment(true);
-      if (!session.aDone && !session.aBusy && aAhead < 26) loadNextSegment(false);
-    }
-
-    function initTrack(isVideo) {
-      var track = isVideo ? vTrack : aTrack;
-      var baseUrl = isVideo ? streamData.videoUrl : streamData.audioUrl;
-      var sb = isVideo ? session.vSb : session.aSb;
-      var initEnd = track.initEnd || 1024;
-      var idxStart = track.indexStart || (initEnd + 1);
-      var idxEnd = track.indexEnd || (idxStart + 4096);
-
-      if (isVideo) session.vBusy = true; else session.aBusy = true;
-
-      /* Un solo fetch para 0..idxEnd (pesa ~2-3 KB!) */
-      xhrArrayBuffer(
-        baseUrl + '&start=0&end=' + idxEnd,
-        function (ab) {
-          if (session.aborted) return;
-          var sidxBuf = ab.slice(idxStart, idxEnd + 1);
-          var segs = parseSidx(sidxBuf, idxEnd);
-          if (!segs) {
-            /* Fallback a bloques fijos si algun video raro no trae sidx */
-            segs = [];
-            var step = isVideo ? 786432 : 196608;
-            var pos = initEnd + 1;
-            var total = track.size || (pos + step * 40);
-            var estDur = (streamData.duration || 300) / Math.max(1, Math.ceil((total - pos) / step));
-            var tAcc = 0;
-            while (pos < total) {
-              segs.push({ startByte: pos, endByte: Math.min(total - 1, pos + step - 1), startTime: tAcc, endTime: tAcc + estDur });
-              pos += step;
-              tAcc += estDur;
-            }
-          }
-          if (isVideo) session.vSegs = segs; else session.aSegs = segs;
-
-          try {
-            sb.appendBuffer(new Uint8Array(ab.slice(0, initEnd + 1)));
-            if (isVideo) session.vInitDone = true; else session.aInitDone = true;
-          } catch (e) {
-            if (isVideo) session.vBusy = false; else session.aBusy = false;
-          }
-        },
-        function (err) {
-          if (isVideo) session.vBusy = false; else session.aBusy = false;
-          elHudState.innerHTML = 'Error inicializando pista (' + err + ')';
-        },
-        function (xhr) { if (isVideo) session.vXhr = xhr; else session.aXhr = xhr; }
-      );
-    }
-
-    /* SEEK REAL A CUALQUIER SEGUNDO DEL VIDEO */
-    session.seekTo = function (targetSec) {
-      if (session.aborted || !session.vInitDone || !session.aInitDone) return;
-
-      /* Si ya esta en el buffer actual, salto instantaneo sin borrar nada */
-      if (isTimeBuffered(session.vSb, targetSec) && isTimeBuffered(session.aSb, targetSec)) {
-        elVideo.currentTime = targetSec;
-        elHudState.innerHTML = 'Reproduciendo (' + elVideo.videoWidth + 'x' + elVideo.videoHeight + ')';
-        return;
-      }
-
-      /* Abortar descargas en vuelo y reubicar indices sidx */
-      session.seeking = true;
-      session.pendingSeekTime = targetSec;
-      elHudState.innerHTML = 'Saltando a ' + formatTime(targetSec) + '...';
-
-      if (session.vXhr) { try { session.vXhr.abort(); } catch (e) {} }
-      if (session.aXhr) { try { session.aXhr.abort(); } catch (e2) {} }
-      session.vBusy = false;
-      session.aBusy = false;
-      session.vDone = false;
-      session.aDone = false;
-
-      var vIdx = findSegmentIndex(session.vSegs, targetSec);
-      var aIdx = findSegmentIndex(session.aSegs, targetSec);
-      session.vSegIdx = vIdx;
-      session.aSegIdx = aIdx;
-
-      function clearBothAndResume() {
-        if (session.aborted) return;
-        if (session.vSb.updating || session.aSb.updating) {
-          setTimeout(clearBothAndResume, 60);
-          return;
-        }
-        try {
-          if (session.vSb.buffered.length > 0) {
-            session.vSb.remove(0, Math.max(elVideo.duration || 99999, session.vSb.buffered.end(session.vSb.buffered.length - 1) + 1));
-          }
-        } catch (e3) {}
-        try {
-          if (session.aSb.buffered.length > 0) {
-            session.aSb.remove(0, Math.max(elVideo.duration || 99999, session.aSb.buffered.end(session.aSb.buffered.length - 1) + 1));
-          }
-        } catch (e4) {}
-
-        function waitClear() {
-          if (session.aborted) return;
-          if (session.vSb.updating || session.aSb.updating) {
-            setTimeout(waitClear, 60);
-            return;
-          }
-          var alignedTime = session.vSegs[vIdx] ? session.vSegs[vIdx].startTime : targetSec;
-          elVideo.currentTime = Math.max(alignedTime, targetSec);
-          session.seeking = false;
-          pump();
-        }
-        waitClear();
-      }
-      clearBothAndResume();
-    };
-
-    ms.addEventListener('sourceopen', function () {
-      if (session.aborted) return;
-      try {
-        if (streamData.duration > 0) ms.duration = streamData.duration;
-        session.vSb = ms.addSourceBuffer(vTrack.mimeType);
-        session.aSb = ms.addSourceBuffer(aTrack.mimeType);
-      } catch (e) {
-        startDualPlayback(streamData);
-        return;
-      }
-
-      session.vSb.addEventListener('updateend', function () {
-        session.vBusy = false;
-        maybeStartPlay();
-        maybeEnd();
-        pump();
-      });
-      session.aSb.addEventListener('updateend', function () {
-        session.aBusy = false;
-        maybeStartPlay();
-        maybeEnd();
-        pump();
-      });
-
-      initTrack(true);
-      initTrack(false);
-      session.timer = setInterval(pump, 500);
-    });
-
-    return true;
-  }
-
-  function startDualPlayback(streamData) {
-    stopMedia();
-    elHudInfo.innerHTML = (streamData.videoTrack ? (streamData.videoTrack.height + 'p') : (prefs.quality + 'p')) + ' · Dual';
-    elVideo.src = streamData.videoUrl;
+    elHudInfo.innerHTML = label || '360p · MP4';
+    elHudState.innerHTML = 'Conectando MP4 directo...';
+    elVideo.src = mp4Url;
     elVideo.load();
-    if (streamData.audioUrl) {
-      state.useDualAudio = true;
-      elVideo.muted = true;
-      elAudio.src = streamData.audioUrl;
-      elAudio.load();
-    } else {
-      state.useDualAudio = false;
-      elVideo.muted = false;
-    }
     var p = elVideo.play();
     if (p && typeof p.catch === 'function') {
-      p.catch(function () { elHudState.innerHTML = 'Pulsa OK para reproducir'; });
+      p.catch(function () { elHudState.innerHTML = 'Listo — pulsa OK para reproducir'; });
     }
+  }
+
+  function startHlsPlayback(streamData) {
+    stopMedia();
+    if (!streamData.hlsUrl || typeof window.Hls === 'undefined' || !window.Hls.isSupported()) {
+      startMp4Playback(streamData.mp4Url, '360p · MP4');
+      return;
+    }
+
+    elVideo.muted = false;
+    elHudInfo.innerHTML = (streamData.quality || prefs.quality) + 'p · HLS';
+    elHudState.innerHTML = 'Cargando stream HD (' + (streamData.quality || prefs.quality) + 'p)...';
+
+    var hls = new window.Hls({
+      enableWorker: false,
+      maxBufferLength: 20,
+      maxMaxBufferLength: 35,
+      maxBufferSize: 25 * 1000 * 1000,
+      fragLoadingTimeOut: 15000,
+      manifestLoadingTimeOut: 15000,
+      levelLoadingTimeOut: 15000,
+      fragLoadingMaxRetry: 3
+    });
+    state.hlsInstance = hls;
+
+    var mediaRecoveries = 0;
+    hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
+      var p = elVideo.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(function () { elHudState.innerHTML = 'Listo — pulsa OK para reproducir'; });
+      }
+    });
+
+    hls.on(window.Hls.Events.ERROR, function (event, data) {
+      if (!data || !data.fatal) return;
+      if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
+        mediaRecoveries++;
+        hls.recoverMediaError();
+        return;
+      }
+      /* Fallback automatico a MP4 directo completo si HLS falla */
+      if (streamData.mp4Url) {
+        showToast('Cambiando a MP4 directo...');
+        startMp4Playback(streamData.mp4Url, '360p · MP4 (Respaldo)');
+      } else {
+        elHudState.innerHTML = 'Error HLS (' + escHtml(data.details || data.type) + ')';
+        showHudTemporary(true);
+      }
+    });
+
+    hls.loadSource(streamData.hlsUrl);
+    hls.attachMedia(elVideo);
   }
 
   function seekToTime(targetSec) {
     var dur = getDuration();
     if (dur > 0) targetSec = Math.max(0, Math.min(dur - 1, targetSec));
-    if (state.mseSession && state.mseSession.seekTo) {
-      state.mseSession.seekTo(targetSec);
-    } else {
-      elVideo.currentTime = targetSec;
-      if (state.useDualAudio) {
-        try { elAudio.currentTime = targetSec; } catch (e) {}
-      }
-    }
+    elVideo.currentTime = targetSec;
     updateProgressVisual(targetSec);
   }
 
@@ -1215,7 +902,7 @@
     addHistory(video);
     loadRelatedVideos(video.id);
 
-    apiGet('/api/stream?v=' + encodeURIComponent(video.id) + '&q=' + encodeURIComponent(prefs.quality), function (err, data) {
+    apiGet('/api/stream?v=' + encodeURIComponent(video.id) + '&q=' + encodeURIComponent(prefs.quality) + '&mode=' + encodeURIComponent(prefs.playMode), function (err, data) {
       if (!state.playerOpen || !state.currentVideo || state.currentVideo.id !== video.id) return;
       if (err || !data || !data.ok) {
         elHudState.innerHTML = 'Error: ' + escHtml(err || (data && data.error) || 'desconocido');
@@ -1228,20 +915,11 @@
       if (data.channel) { video.channel = data.channel; elHudChannel.innerHTML = escHtml(data.channel); }
       renderSponsorMarks(data.duration);
 
-      if (data.mode === 'muxed') {
-        stopMedia();
-        elHudInfo.innerHTML = 'MP4 Directo';
-        elVideo.muted = false;
-        elVideo.src = data.videoUrl;
-        elVideo.load();
-        elVideo.play();
-        return;
+      if (data.mode === 'hls' && data.hlsUrl && prefs.playMode !== 'mp4') {
+        startHlsPlayback(data);
+      } else {
+        startMp4Playback(data.mp4Url, '360p · MP4');
       }
-
-      if (prefs.playMode !== 'dual') {
-        if (startMsePlayback(data)) return;
-      }
-      startDualPlayback(data);
     });
   }
 
@@ -1348,7 +1026,7 @@
       var sAct = sRows[state.settingsIndex].getAttribute('data-action');
       if (sAct === 'cycle-quality') cycleQuality(false);
       else if (sAct === 'toggle-sb') { prefs.sponsorBlock = !prefs.sponsorBlock; saveJson(STORAGE_PREFS, prefs); renderSettings(); }
-      else if (sAct === 'cycle-mode') { prefs.playMode = prefs.playMode === 'mse' ? 'dual' : 'mse'; saveJson(STORAGE_PREFS, prefs); renderSettings(); }
+      else if (sAct === 'cycle-mode') { prefs.playMode = prefs.playMode === 'hls' ? 'mp4' : 'hls'; saveJson(STORAGE_PREFS, prefs); renderSettings(); }
       else if (sAct === 'play-test-mp4') openYouTubeVideo({ id: '__test__', title: 'Video local (/test.mp4)' });
       else if (sAct === 'clear-history') { state.histItems = []; saveJson(STORAGE_HIST, []); elPillKey.innerHTML = 'Historial borrado'; }
     }
